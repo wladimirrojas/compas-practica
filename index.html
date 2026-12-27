@@ -14,11 +14,35 @@ small,label{color:#aac4c8;font-size:14px;display:block;margin-top:6px}
 body{max-width:850px;margin:auto}details{border-top:1px solid #36515a;padding:15px 0}summary{font:23px Georgia;color:#79decb;cursor:pointer}input[type=range]{accent-color:#79decb;padding:0;margin:0}button{cursor:pointer}#grid div{white-space:pre-line} @media(max-width:380px){body{padding:12px}#grid div{font-size:14px}}
 #mutes button[aria-pressed=true]{text-decoration:line-through;background:#743e35;color:white}
 #mutes{margin-bottom:8px}details{margin-top:10px}
+#genres button{flex:1;padding:10px 7px;white-space:nowrap}
+#genres [aria-pressed=true]{background:#79decb;color:#111e24}
+#total{margin:18px 0 10px}#items .item{margin:0 0 10px;overflow-wrap:anywhere}
+#more{width:100%}#source{padding:14px;background:#23373f;border-radius:12px}
+@media(max-width:410px){#genres{gap:4px}#genres button{font-size:14px;padding:10px 5px}}
 </style>
 <header><strong>COMPÁS</strong><button class="main" onclick="edit(-1)">＋ Tema</button></header>
-<section id="library"><a style="color:#79decb" href="Compas.apk" download>Descargar para Android · APK</a><h1>Repertorio</h1><button id="jazzBank" onclick="get('search').value='';get('filter').value=get('filter').value==='Jazz'?'':'Jazz';render()">Jazz · 60 ejercicios</button><input id="search" placeholder="Buscar tema o autor" oninput="render()">
-<select id="filter" onchange="render()"></select><div id="items"></div></section>
+<section id="library"><a style="color:#79decb" href="Compas.apk" download>Descargar para Android · APK</a>
+<h1>Repertorio</h1>
+<input id="search" type="search" aria-label="Buscar por título o intérprete" placeholder="Buscar tema o intérprete" oninput="render()">
+<nav class="row" id="genres" aria-label="Género">
+<button data-group="">Todos</button><button data-group="Jazz">Jazz</button>
+<button data-group="Bossa nova">Bossa nova</button><button data-group="Blues">Blues</button>
+</nav>
+<details id="menu"><summary>Filtros de búsqueda</summary>
+<label>Disponibilidad<select id="availability" onchange="render()">
+<option value="">Todos los temas</option><option value="ready">Con acordes</option><option value="pending">Sin acordes</option>
+</select></label>
+<label>Mis listas<select id="filter" onchange="render()"></select></label>
+<button onclick="clearFilters()">Limpiar búsqueda y filtros</button>
+</details>
+<small id="total" role="status"></small>
+<small style="margin-bottom:14px" id="guide">Elige una grabación y añade tu cifrado para tocarla.</small>
+<div id="items"></div><button id="more" onclick="appendPage()">Ver más</button>
+</section>
 <form id="editor" hidden>
+<div id="source" hidden><strong id="recordArtist"></strong>
+<p>Ficha de catálogo. Pega tus acordes para tocar este tema. El tempo es ajustable.</p>
+<button type="button" onclick="sourceLink()">Ver grabación en Deezer ↗</button></div>
 <label>Título<input id="titleField" required pattern=".*\S.*"></label>
 <label>Autor<input id="author"></label>
 <label>Listas separadas por comas<input id="lists" placeholder="Ensayo, Viernes"></label>
@@ -61,44 +85,43 @@ body{max-width:850px;margin:auto}details{border-top:1px solid #36515a;padding:15
 <label>Hi-hat<input type="range" id="hat" value="50"></label>
 <label>Ride<input type="range" id="ride" value="65"></label></details>
 </section>
-<script>
+<script src="catalog.js"></script><script>
 const get=id=>document.getElementById(id)
-const songs=JSON.parse(localStorage.getItem('book')||'null')||[
- {title:'Vuelta en do',author:'Ejercicio original',lists:'Práctica',chart:'Cmaj7 | A7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | C6',speed:96,delta:0},
- {title:'Cadencia menor',author:'Ejercicio original',lists:'Práctica',chart:'Bm7b5 | E7 | Am | Am6',speed:80,delta:0}]
-const exercises=[
- ['Blues · doce compases','F7 | Bb7 | F7 | F7 | Bb7 | Bb7 | F7 | D7 | Gm7 | C7 | F7 | C7',106,4],
- ['Horizonte modal','Dm9 | Dm9 | Gm9 | Dm9 | Em7 | Em7 | Dm9 | Dm9',92,4],
- ['II–V–I · tres centros','Dm7 | G7 | Cmaj7 | Cmaj7 | Cm7 | F7 | Bbmaj7 | Bbmaj7 | Bbm7 | Eb7 | Abmaj7 | Abmaj7',118,4],
- ['Vals de tarde','Fmaj7 | Em7b5 A7 | Dm7 | Bbmaj7 | Gm7 | C7 | F6 | C7',126,3]
-]
-for(const [title,chart,speed,meter] of exercises){
- if(!songs.some(s=>s.origin===title))songs.push({title,chart,speed,meter,origin:title,author:'Ejercicio original',lists:'Práctica',delta:0})
+const saved=JSON.parse(localStorage.getItem('book')||'[]')
+// Conserva el libro anterior y separa sus ejercicios predeterminados del catálogo.
+const archive=saved.filter(x=>x.author==='Ejercicio original'&&!x.track)
+const songs=saved.filter(x=>!archive.includes(x))
+const known=new Set(songs.map(s=>s.track))
+for(const [genre,title,artist,track] of catalogue){
+ if(known.has(track))continue
+ const style={'Jazz':'Swing','Bossa nova':'Bossa nova','Blues':'Blues'}[genre]
+ songs.push({genre,title,artist,track,style,author:'',lists:genre,chart:'',delta:0,meter:4,speed:genre==='Bossa nova'?124:100})
 }
-// Ejercicios propios. Cada familia se practica en las doce tonalidades.
-const jazzStudies=[
- ['Swing menor','Swing lento',84,'Dm7b5 | G7b9 | Cm9 | Cm6 | Fm7 | Bb7 | Ebmaj7 | Abmaj7 | Dm7b5 G7 | Cm7 | Fm7 G7 | Cm6'],
- ['Blues con puentes','Swing',110,'C7 | F9 | C7 | Gm7 C7 | F7 | F#dim7 | C6 | Em7b5 A7 | Dm9 | G13 | C6 A7 | Dm7 G7'],
- ['Bossa de madrugada','Bossa nova',122,'Cmaj9 | C6 | Bm7b5 | E7b9 | Am9 | D9 | Dm9 | G13 | Em7 | A7 | Abmaj7 | Db9 | Cmaj7 | Am7 | Dm7 G7 | C6'],
- ['Vals de bolsillo','Vals de jazz',132,'Cmaj7 | Em7 | Fmaj9 | G7 | Am7 | E7 | Dm9 | G7 | Em7 | A7b9 | Dm7 G7 | C6'],
- ['Balada con pedal','Balada',68,'Cmaj7 | Fmaj7/C | Dm7/C | C6 | Am9 | Gm7 C7 | Fmaj9 | Fm6 | Em7 | Eb7 | Dm9 | G7sus4 G7 | Cmaj9 | F6 | Dm7 G7 | C6']
-]
-const roots='C Db D Eb E F Gb G Ab A Bb B'.split(' ')
-for(const [family,style,speed,example] of jazzStudies){
- roots.forEach((key,offset)=>{
- const origin='study/'+family+'/'+key
- if(songs.some(s=>s.origin===origin))return
- const chart=example.replace(/(^|[\s/])([A-G])([b#]?)/g,(_,before,note,acc)=>{
- const shift=acc==='b'?-1:acc==='#'?1:0
- return before+roots[(roots.indexOf(note)+shift+offset+12)%12]
- })
- const title=family+' · '+key+(family==='Swing menor'?'m':'')
- songs.push({origin,title,style,chart,speed,meter:style==='Vals de jazz'?3:4,
- author:'Ejercicio original',lists:'Jazz, '+family,delta:0})
- })
+let genre='',shown=0
+const clean=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+const searchIndex=s=>clean([s.title,s.artist,s.author,s.lists,s.genre].join(' '))
+function clearFilters(){
+ genre=''
+ get('filter').value=''
+ get('search').value=''
+ get('availability').value=''
+ render()
+}
+for(const button of get('genres').children){
+ button.onclick=()=>{
+ genre=button.dataset.group
+ get('filter').value=''
+ render()
+ }
+}
+function sourceLink(){
+ const id=songs[current]?.track
+ if(!id)return
+ if(typeof Pulse.openTrack==='function')Pulse.openTrack(String(id))
+ else window.open('https://www.deezer.com/track/'+id,'_blank','noopener,noreferrer')
 }
 let current=-1,song,timer,beat=0,visible=[]
-function save(){localStorage.setItem('book',JSON.stringify(songs))}
+function save(){localStorage.setItem('book',JSON.stringify([...archive,...songs.filter(s=>s.chart)]))}
 function groups(s){return s.lists.split(',').map(x=>x.trim()).filter(Boolean)}
 function show(id){
  stopBeat()
@@ -116,50 +139,71 @@ function home(){
 }
 function render(){
  visible=[]
+ shown=0
  get('items').replaceChildren()
  const list=get('filter').value
- get('jazzBank').textContent=list==='Jazz'?'Ver todo el repertorio':'Jazz · 60 ejercicios'
+ const terms=clean(get('search').value).split(' ').filter(Boolean)
+ const state=get('availability').value
+ for(const button of get('genres').children)button.setAttribute('aria-pressed',String(genre===button.dataset.group))
  songs.forEach((s,i)=>{
+ if(genre&&s.genre!==genre)return
  if(list&&!groups(s).includes(list))return
- if(!(s.title+' '+s.author).toLowerCase().includes(get('search').value.toLowerCase()))return
+ if(state&&!!s.chart!==(state==='ready'))return
+ if(terms.length&&!terms.every(term=>searchIndex(s).includes(term)))return
  visible.push(i)
+ })
+ const ready=visible.filter(i=>songs[i].chart).length
+ get('guide').hidden=visible.length===ready
+ get('total').textContent=visible.length+' temas · '+ready+' con acordes'
+ if(!visible.length)get('items').textContent=state==='ready'?'Todavía no hay temas con acordes en esta selección. Elige «Todos los temas» para añadirlos.':'Sin resultados. Prueba otro título o limpia los filtros.'
+ appendPage()
+}
+function appendPage(){
+ const batch=document.createDocumentFragment()
+ const limit=Math.min(shown+30,visible.length)
+ while(shown<limit){
+ const i=visible[shown++],s=songs[i]
  const button=document.createElement('button')
  button.className='item'
  button.textContent=s.title
  const info=document.createElement('small')
- info.textContent=[s.author,s.speed+' BPM',s.style||s.lists].filter(Boolean).join(' · ')
+ info.textContent=[s.artist||s.author,s.genre||s.lists,s.chart?s.speed+' BPM · Tocar':'Añadir acordes'].filter(Boolean).join(' · ')
  button.append(info)
- button.onclick=()=>openSong(i)
- get('items').append(button)
- })
- if(!visible.length)get('items').textContent='Sin resultados'
+ button.onclick=()=>s.chart?openSong(i):edit(i)
+ batch.append(button)
+ }
+ get('items').append(batch)
+ get('more').hidden=shown===visible.length
 }
 const fields={title:'titleField',author:'author',lists:'lists',chart:'chart',speed:'speed'}
 function edit(i){
  current=i
  show('editor')
- const data=songs[i]||{speed:100,lists:get('filter').value}
+ get('source').hidden=!songs[i]?.track
+ get('recordArtist').textContent=songs[i]?.artist||''
+ get('source').querySelector('p').textContent=songs[i]?.chart?'Puedes editar el cifrado guardado en este dispositivo.':'Pega tus acordes para tocar este tema. El tempo es una sugerencia para practicar.'
+ const data=songs[i]||{speed:100,lists:get('filter').value||genre}
  for(const key in fields)get(fields[key]).value=data[key]||''
 }
 get('editor').onsubmit=e=>{
  e.preventDefault()
- const data={style:songs[current]?.style,origin:songs[current]?.origin,delta:songs[current]?.delta||0,meter:songs[current]?.meter||4}
+ const data={...songs[current],style:songs[current]?.style,origin:songs[current]?.origin,delta:songs[current]?.delta||0,meter:songs[current]?.meter||4}
  for(const key in fields)data[key]=get(fields[key]).value.trim()
  try{validateChart(data.chart,data.meter)}catch(error){alert(error.message);return}
  if(current<0)current=songs.length
  songs[current]=data
  save()
- get('search').value=''
- get('filter').value=''
+ clearFilters()
  home()
  openSong(current)
 }
 function openSong(i){
+ if(!songs[i]?.chart)return edit(i)
  show('reader')
  current=i
  song=songs[i]
  get('nameField').textContent=song.title
- get('credits').textContent=[song.author,song.lists].filter(Boolean).join(' · ')
+ get('credits').textContent=[song.artist,song.author,song.lists].filter(Boolean).join(' · ')
  if(song.style){
  get('feel').value=song.style
  const settings=styles[song.style].slice(2)
@@ -197,7 +241,11 @@ function setLoop(id){
  })
  if(timer)startBand()
 }
-function nextSong(){openSong(visible[(visible.indexOf(current)+1)%visible.length])}
+function nextSong(){
+ const playable=visible.filter(i=>songs[i].chart)
+ if(playable.length>1)openSong(playable[(playable.indexOf(current)+1)%playable.length])
+ else home()
+}
 const notes='C Db D Eb E F Gb G Ab A Bb B'.split(' ')
 function shift(amount){
  stopBeat()

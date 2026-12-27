@@ -1,6 +1,7 @@
 let events, bars
 // Tempo, compás, teclado, fraseo, bajo, línea, kit y niveles de mezcla.
 const styles={
+ 'Blues':[92,4,'Piano','Por pulsos','Contrabajo','Caminante','Baquetas',78,80,57,75,60,50,74],
  'Swing':[112,4,'Piano','Sincopado','Contrabajo','Caminante','Baquetas',80,78,57,70,45,55,85],
  'Swing rápido':[184,4,'Rhodes','Sincopado','Contrabajo','Caminante','Baquetas',68,80,60,60,60,68,90],
  'Swing lento':[76,4,'Piano','Sincopado','Contrabajo','Raíz y quinta','Escobillas',76,78,50,58,60,65,50],
@@ -157,7 +158,7 @@ function accompaniment(index,time,period){
  const onset=step===Math.ceil(part*meter/bar.length)
  const remaining=Math.ceil((part+1)*meter/bar.length)-step
  const style=get('feel').value
- const swing=style.startsWith('Swing')||style==='Vals de jazz'
+ const swing=style==='Blues'||style.startsWith('Swing')||style==='Vals de jazz'
  const bossa=style==='Bossa nova'
  const off=period*(swing?2/3:.5)
  const level=id=>get('mute-'+id)?.getAttribute('aria-pressed')==='true'?0:+get(id).value/100
