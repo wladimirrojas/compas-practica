@@ -25,14 +25,14 @@ function applyStyle(name){
 }
 for(const id of ['engine','tuning','register','feel',...controls]){
  const control=get(id)
- const stored=localStorage.getItem(id==='engine'?'engine13':id)
+ const stored=id==='engine'?'C':localStorage.getItem(id)
  if(stored!==null)control.value=stored
  if(control.selectedIndex===-1)control.selectedIndex=0
  control.onchange=()=>{
  const playing=!!timer
  if(id==='tuning')control.value=Math.max(400,Math.min(480,+control.value||440))
  if(id==='feel'){stopBeat();applyStyle(control.value)}
- for(const key of [id,...controls])localStorage.setItem(key==='engine'?'engine13':key,get(key).value)
+ for(const key of [id,...controls])if(key!=='engine')localStorage.setItem(key,get(key).value)
  if(playing)startBand()
  }
 }
