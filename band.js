@@ -1,11 +1,46 @@
 let events, bars
-const settingNames=['tuning','keys','bass','drums','feel']
-for(const id of settingNames){
+// Tempo, compás, teclado, fraseo, bajo, línea, kit y niveles de mezcla.
+const styles={
+ 'Swing':[112,4,'Piano','Sincopado','Contrabajo','Caminante','Baquetas',80,78,57,70,45,55,85],
+ 'Swing rápido':[184,4,'Rhodes','Sincopado','Contrabajo','Caminante','Baquetas',68,80,60,60,60,68,90],
+ 'Swing lento':[76,4,'Piano','Sincopado','Contrabajo','Raíz y quinta','Escobillas',76,78,50,58,60,65,50],
+ 'Bossa nova':[128,4,'Rhodes','Sincopado','Eléctrico','Raíz y quinta','Escobillas',76,78,65,80,64,85,22],
+ 'Balada':[64,4,'Piano','Sostenido','Contrabajo','Raíz','Escobillas',78,72,45,55,65,34,28],
+ 'Vals de jazz':[126,3,'Piano','Por pulsos','Contrabajo','Raíz y quinta','Baquetas',74,82,58,80,50,35,80],
+ 'Recto':[100,4,'Órgano','Por pulsos','Eléctrico','Raíz','Baquetas',63,80,65,88,75,80,15]
+}
+const controls=['keyboard','phrasing','instrument','line','kit','keys','bass','drums','kick','snare','hat','ride']
+for(const name of Object.keys(styles))get('feel').add(new Option(name,name))
+function applyStyle(name){
+ const [speed,meter,...settings]=styles[name]
+ try{validateChart(song.chart,meter)}catch(error){
+ get('feel').value=localStorage.getItem('feel')||'Swing'
+ alert(error.message)
+ return
+ }
+ get('tempo').value=speed
+ get('meter').value=meter
+ controls.forEach((id,i)=>get(id).value=settings[i])
+ changeTempo()
+}
+for(const id of ['tuning','register','feel',...controls]){
  const control=get(id)
- control.value=localStorage.getItem(id)??control.value
+ const stored=localStorage.getItem(id)
+ if(stored!==null)control.value=stored
+ if(control.selectedIndex===-1)control.selectedIndex=0
  control.onchange=()=>{
+ const playing=!!timer
  if(id==='tuning')control.value=Math.max(400,Math.min(480,+control.value||440))
- localStorage.setItem(id,control.value)
+ if(id==='feel'){stopBeat();applyStyle(control.value)}
+ for(const key of [id,...controls])localStorage.setItem(key,get(key).value)
+ if(playing)startBand()
+ }
+}
+for(const id of ['keys','bass','drums']){
+ const button=get('mute-'+id)
+ button.onclick=()=>{
+ const muted=button.getAttribute('aria-pressed')==='true'
+ button.setAttribute('aria-pressed',String(!muted))
  if(timer)startBand()
  }
 }
@@ -24,46 +59,88 @@ function parseChord(symbol){
  const match=/^([A-G][b#]?)([^/]*)(?:\/([A-G][b#]?))?$/.exec(symbol)
  if(!match)throw Error('Revisa el acorde '+symbol)
  const [,root,type,low]=match
+ if(!/^(?:(?:maj|M|Δ|m|-|mMaj|mM)?(?:6|7|9|11|13)?|dim7?|o7?|ø7?|aug|\+|sus[24]?|7sus[24]?|add9|madd9|m7b5|7(?:b5|#5|b9|#9))$/.test(type)){
+ throw Error('Acorde no compatible: '+symbol)
+ }
  const minor=/^(m(?!aj)|-|dim|ø|o)/.test(type)
  const dim=/^(dim|ø|o)/.test(type)
- const tones=[0, type.includes('sus')?5:minor?3:4, dim||type.includes('b5')?6:/aug|\+|#5/.test(type)?8:7]
- if(/7|9|11|13|ø/.test(type))tones.push(/maj|M|Δ/.test(type)?11:/^dim7/.test(type)?9:10)
- else if(type.includes('6'))tones.push(9)
- if(type.includes('9'))tones.push(type.includes('b9')?13:type.includes('#9')?15:14)
+ const third=type.includes('sus2')?2:type.includes('sus')?5:minor?3:4
+ const fifth=dim||type.includes('b5')?6:/aug|\+|#5/.test(type)?8:7
+ const tones=[0,third,fifth]
+ if(/7|9|11|13|ø|Δ/.test(type)&&!type.includes('add')){
+ tones.push(/maj|M|Δ/.test(type)?11:/^(dim|o)7/.test(type)?9:10)
+ }else if(type.includes('6'))tones.push(9)
+ if(/9|11|13/.test(type))tones.push(type.includes('b9')?13:type.includes('#9')?15:14)
+ if(type.includes('11'))tones.push(17)
+ if(type.includes('13'))tones.push(21)
  return {low:36+(noteNumber(low||root)+12)%12,keys:tones.map(n=>53+(noteNumber(root)+n+19)%12)}
 }
-function voice(time,hz,length,volume){
- if(volume)events.push([time,hz,length,volume])
+function validateChart(chart,meter){
+ const measures=chart.split(/[|\n]/).map(x=>x.trim()).filter(Boolean)
+ if(!measures.length)throw Error('Añade un acorde')
+ if(measures.length>256)throw Error('Máximo 256 compases por tema.')
+ return measures.map((measure,i)=>{
+ const parts=measure.split(/\s+/)
+ try{
+ if(parts.length>meter)throw Error('Usa como máximo un acorde por pulso.')
+ return parts.map(parseChord)
+ }catch(error){throw Error('Compás '+(i+1)+' · '+error.message)}
+ })
+}
+function voice(time,hz,length,volume,kind){
+ if(volume>0)events.push([time,hz,length,volume,kind])
 }
 function accompaniment(index,time,period){
  const meter=song.meter
- const bar=bars[Math.floor(index/meter)%bars.length]
+ const barIndex=Math.floor(index/meter)
+ const bar=bars[barIndex]
  const step=index%meter
  const part=Math.floor(step*bar.length/meter)
- const swing=get('feel').value==='Swing'
- const soft=get('feel').value==='Balada'
- const drums=+get('drums').value/100
- voice(time,step===0?86:1650,.085,drums*(step===0?.34:.045),'triangle')
- if(!soft)voice(time+period*(swing?2/3:.5),2800,.045,.027*drums,'square')
- const count=Math.ceil((part+1)*meter/bar.length)-step
- function piano(chord,when,duration){
+ const chord=bar[part]
+ const onset=step===Math.ceil(part*meter/bar.length)
+ const remaining=Math.ceil((part+1)*meter/bar.length)-step
+ const style=get('feel').value
+ const swing=style.startsWith('Swing')||style==='Vals de jazz'
+ const bossa=style==='Bossa nova'
+ const off=period*(swing?2/3:.5)
+ const level=id=>get('mute-'+id)?.getAttribute('aria-pressed')==='true'?0:+get(id).value/100
+ const drum=(id,hz,duration,volume,delay=0)=>{
+ const kind=id==='snare'&&get('kit').value==='Escobillas'?'brush':id
+ voice(delay,hz,duration,volume*level('drums')*level(id),kind)
+ }
+ if(step===0||step===2)drum('kick',65,.22,.28)
+ if(bossa&&step%2===1)drum('kick',65,.13,.18,off)
+ if(step%2===1||meter===3&&step===2)drum('snare',185,.18,.14)
+ drum('ride',710,.38,step===0?.085:.055)
+ if(swing&&step%2===1)drum('ride',710,.16,.047,off)
+ if(!swing||step%2===1)drum('hat',5800,.075,.095)
+ if(!swing&&style!=='Balada')drum('hat',5800,.055,.06,off)
+ const pattern=get('phrasing').value
+ function keys(delay,duration,accent){
  for(const key of chord.keys){
- voice(when,frequency(key),duration,.043*get('keys').value/100,'triangle')
+ voice(delay,frequency(key + +get('register').value),duration,.067*level('keys')*accent,get('keyboard').value)
  }
  }
- if(step===Math.ceil(part*meter/bar.length)||(!soft&&step%2===0)){
- piano(bar[part],time,period*Math.min(count,soft?3:1.45))
+ if(onset||pattern==='Por pulsos')keys(0,period*(pattern==='Sostenido'?remaining:.88),1)
+ if(pattern==='Sincopado'&&!onset&&(bossa?step%2===0:step%2===1))keys(off,period*.44,.76)
+ const line=get('line').value
+ let midi=chord.low
+ if(line==='Caminante'&&!onset){
+ if(remaining===1){
+ const next=bar[part+1]||bars[(barIndex+1)%bars.length][0]
+ midi=next.low-1
+ }else midi=chord.keys[step%chord.keys.length]-24
+ }else if(line==='Raíz y quinta'&&!onset&&step===2)midi+=7
+ if(line==='Caminante'||onset||step===2){
+ const length=line==='Caminante'?1:Math.min(2,remaining)
+ voice(0,frequency(midi),period*length*.94,.24*level('bass'),get('instrument').value)
  }
- if(!soft||step===0||step===Math.ceil(part*meter/bar.length)){
- voice(time,frequency(bar[part].low),period*(soft?1.85:.94),.19*get('bass').value/100,'sine')
- }
- if(swing&&count>1&&step===1)piano(bar[part],time+period*2/3,period*.32)
 }
 function startBand(){
  stopBeat()
  try{
- bars=Array.from(get('grid').children,cell=>cell.lastChild.textContent.trim().split(/\s+/).map(parseChord))
- if(!bars.length||bars.some(bar=>bar.length>song.meter))throw Error('Usa como máximo un acorde por pulso.')
+ const selection=Array.from(get('grid').children).slice(+get('fromBar').value-1,+get('toBar').value)
+ bars=validateChart(selection.map(cell=>cell.lastChild.textContent).join('|'),song.meter)
  }catch(error){alert(error.message);return}
  const period=60/song.speed
  const sequence=bars.flatMap((bar,i)=>Array.from({length:song.meter},(_,step)=>{
@@ -82,7 +159,7 @@ function startBand(){
  const step=index%song.meter
  get('count').textContent='Pulso '+(step+1)
  const cells=get('grid').children
- const cell=cells[Math.floor(index/song.meter)%cells.length]
+ const cell=cells[+get('fromBar').value-1+Math.floor(index/song.meter)%bars.length]
  if(!cell.classList.contains('now')){
  document.querySelectorAll('.now').forEach(el=>el.classList.remove('now'))
  cell.classList.add('now')
