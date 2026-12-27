@@ -1,0 +1,153 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Compás · Acompañamiento para improvisar</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{background:#111e24;color:#faf2dd;font:16px sans-serif;margin:0;padding:20px}
+header,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:22px}
+strong{letter-spacing:3px;color:#79decb}h1{font:36px Georgia,serif;margin:14px 0;overflow-wrap:anywhere}
+button,input,textarea,select{font:inherit;border:none;border-radius:12px;background:#23373f;color:inherit;padding:12px;min-height:46px;max-width:100%}
+button:active,.active{background:#437469}.main{background:#ffbc75;color:#142128;font-weight:bold}
+input,textarea,.item,select{width:100%;margin:6px 0 14px}.item{text-align:left;padding:17px;font-size:20px}
+small,label{color:#aac4c8;font-size:14px;display:block;margin-top:6px}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0;gap:5px}
+#grid div{background:#f8eed7;color:#142128;border-radius:6px;padding:12px 4px;min-height:76px;overflow-wrap:anywhere;font-weight:bold}
+#grid .now{background:#ffbc75}#grid small{color:#476268;margin:0 0 9px}
+[hidden]{display:none!important}textarea{min-height:155px}#tempo{width:84px;margin:0}
+</style>
+<header><strong>COMPÁS</strong><button class="main" onclick="edit(-1)">＋ Tema</button></header>
+<section id="library"><a style="color:#79decb" href="Compas.apk" download>Descargar para Android · APK</a><h1>Repertorio</h1><input id="search" placeholder="Buscar tema o autor" oninput="render()">
+<select id="filter" onchange="render()"></select><div id="items"></div></section>
+<form id="editor" hidden>
+<label>Título<input id="titleField" required pattern=".*\S.*"></label>
+<label>Autor<input id="author"></label>
+<label>Listas separadas por comas<input id="lists" placeholder="Ensayo, Viernes"></label>
+<label>Acordes · separa los compases con |<textarea required id="chart" placeholder="Dm7 | G7 | Cmaj7 | Cmaj7"></textarea></label>
+<label>Tempo (40 a 240 BPM)<input type="number" id="speed" min="40" max="240" required></label>
+<button class="main">Guardar</button> <button type="button" onclick="home()">Cancelar</button>
+</form>
+<section id="reader" hidden>
+<div class="row"><button onclick="home()">‹ Repertorio</button><button onclick="edit(current)">Editar</button><button onclick="nextSong()">Siguiente ›</button></div>
+<h1 id="nameField"></h1><small id="credits"></small>
+<div style="position:sticky;top:0;background:#111e24;padding:8px 0;z-index:1"><button class="main" id="play" onclick="toggle()">▶ Tocar</button> <span id="count"></span></div>
+<div id="grid"></div>
+<div class="row"><button onclick="shift(-1)">−</button><button id="pitch" onclick="shift(-song.delta)"></button><button onclick="shift(1)">＋</button></div>
+<p class="row"><input type="number" id="tempo" min="40" max="240" onchange="changeTempo()"> BPM
+<select id="meter" style="width:auto;margin:0" onchange="changeTempo()"><option value="4">4/4</option><option value="3">3/4</option></select></p>
+<div class="row">La4 <input style="width:86px;margin:0" type="number" min="400" max="480" step="0.1" id="tuning" value="440"> Hz <button onclick="tune(430)">430</button><button onclick="tune(440)">440</button></div>
+<label>Estilo<select id="feel"><option>Swing</option><option>Recto</option><option>Balada</option></select></label>
+<label>Teclas<input type="range" id="keys" value="80"></label>
+<label>Bajo<input type="range" id="bass" value="75"></label>
+<label>Percusión<input type="range" id="drums" value="55"></label>
+</section>
+<script>
+const get=id=>document.getElementById(id)
+const songs=JSON.parse(localStorage.getItem('book')||'null')||[
+ {title:'Vuelta en do',author:'Ejercicio original',lists:'Práctica',chart:'Cmaj7 | A7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | C6',speed:96,delta:0},
+ {title:'Cadencia menor',author:'Ejercicio original',lists:'Práctica',chart:'Bm7b5 | E7 | Am | Am6',speed:80,delta:0}]
+let current=-1,song,timer,beat=0,visible=[]
+function save(){localStorage.setItem('book',JSON.stringify(songs))}
+function groups(s){return s.lists.split(',').map(x=>x.trim()).filter(Boolean)}
+function show(id){
+ stopBeat()
+ for(const page of ['library','reader','editor']) get(page).hidden=page!==id
+ window.scrollTo(0,0)
+}
+function home(){
+ show('library')
+ const filter=get('filter'),old=filter.value
+ filter.replaceChildren(new Option('Todas las listas',''))
+ for(const group of new Set(songs.flatMap(groups))) filter.add(new Option(group,group))
+ filter.value=old
+ if(filter.selectedIndex<0)filter.selectedIndex=0
+ render()
+}
+function render(){
+ visible=[]
+ get('items').replaceChildren()
+ const list=get('filter').value
+ songs.forEach((s,i)=>{
+ if(list&&!groups(s).includes(list))return
+ if(!(s.title+' '+s.author).toLowerCase().includes(get('search').value.toLowerCase()))return
+ visible.push(i)
+ const button=document.createElement('button')
+ button.className='item'
+ button.textContent=s.title
+ const info=document.createElement('small')
+ info.textContent=[s.author,s.speed+' BPM',s.lists].filter(Boolean).join(' · ')
+ button.append(info)
+ button.onclick=()=>openSong(i)
+ get('items').append(button)
+ })
+ if(!visible.length)get('items').textContent='Sin resultados'
+}
+const fields={title:'titleField',author:'author',lists:'lists',chart:'chart',speed:'speed'}
+function edit(i){
+ current=i
+ show('editor')
+ const data=songs[i]||{speed:100,lists:get('filter').value}
+ for(const key in fields)get(fields[key]).value=data[key]||''
+}
+get('editor').onsubmit=e=>{
+ e.preventDefault()
+ const data={delta:songs[current]?.delta||0,meter:songs[current]?.meter||4}
+ for(const key in fields)data[key]=get(fields[key]).value.trim()
+ if(!data.chart.replace(/\|/g,'').trim())return alert('Añade un acorde')
+ if(current<0)current=songs.length
+ songs[current]=data
+ save()
+ get('search').value=''
+ get('filter').value=''
+ home()
+ openSong(current)
+}
+function openSong(i){
+ show('reader')
+ current=i
+ song=songs[i]
+ get('nameField').textContent=song.title
+ get('credits').textContent=[song.author,song.lists].filter(Boolean).join(' · ')
+ get('tempo').value=song.speed
+ get('meter').value=song.meter||4
+ shift(0)
+}
+function nextSong(){openSong(visible[(visible.indexOf(current)+1)%visible.length])}
+const notes='C Db D Eb E F Gb G Ab A Bb B'.split(' ')
+function shift(amount){
+ stopBeat()
+ song.delta=(song.delta+amount+18)%12-6
+ save()
+ get('pitch').textContent='Transponer · '+(song.delta>0?'+':'')+song.delta
+ const grid=get('grid')
+ grid.replaceChildren()
+ song.chart.split(/[|\n]/).map(x=>x.trim()).filter(Boolean).forEach((bar,i)=>{
+ const cell=document.createElement('div')
+ const number=document.createElement('small')
+ number.textContent=i+1
+ cell.append(number)
+ cell.append(!song.delta?bar:bar.replace(/(^|[\s/])([A-G])([#b]?)/g,(_,prefix,root,alt)=>{
+ const index=notes.indexOf(root)+song.delta+(alt==='#'?1:alt==='b'?-1:0)
+ return prefix+notes[(index+12)%12]
+ }))
+ grid.append(cell)
+ })
+}
+function changeTempo(){
+ stopBeat()
+ song.speed=Math.max(40,Math.min(240,Math.round(+get('tempo').value)))
+ get('tempo').value=song.speed
+ song.meter=+get('meter').value
+ save()
+}
+function stopBeat(){
+ Pulse.halt()
+ clearInterval(timer)
+ timer=null
+ beat=0
+ get('play').textContent='▶ Tocar'
+ get('count').textContent=''
+ document.querySelectorAll('.now').forEach(el=>el.classList.remove('now'))
+}
+function goBack(){
+ if(!get('library').hidden)return false
+ home()
+ return true
+}
+</script><script src="audio.js"></script><script src="band.js"></script><script>home()</script></html>
