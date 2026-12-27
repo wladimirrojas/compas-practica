@@ -57,6 +57,12 @@ body{max-width:850px;margin:auto}details{border-top:1px solid #36515a;padding:15
 <div id="grid"></div>
 <div class="row"><label>Desde<select id="fromBar" onchange="setLoop('fromBar')"></select></label><label>Hasta<select id="toBar" onchange="setLoop('toBar')"></select></label>
 <button onclick="resetLoop()">Tema completo</button></div>
+<details><summary>Compartir acompañamiento</summary>
+<small>Se copia el tramo seleccionado con la transposición actual, el compás y el tempo. Cada % mantiene el acorde un pulso.</small>
+<button id="copyBacking" onclick="copyBacking()">Copiar acompañamiento</button>
+<small role="status" id="copyStatus"></small>
+<textarea id="manualCopy" aria-label="Acompañamiento para copiar" readonly hidden></textarea>
+</details>
 <div class="row"><button onclick="shift(-1)">−</button><button id="pitch" onclick="shift(-song.delta)"></button><button onclick="shift(1)">＋</button></div>
 <p class="row"><input type="number" id="tempo" min="40" max="240" onchange="changeTempo()"> BPM
 <select id="meter" style="width:auto;margin:0" onchange="changeTempo()"><option value="4">4/4</option><option value="3">3/4</option></select></p>
@@ -198,6 +204,8 @@ get('editor').onsubmit=e=>{
  openSong(current)
 }
 function openSong(i){
+ get('copyStatus').textContent=''
+ get('manualCopy').hidden=true
  if(!songs[i]?.chart)return edit(i)
  show('reader')
  current=i
@@ -266,6 +274,40 @@ function shift(amount){
  grid.append(cell)
  })
  if(get("fromBar").options.length)setLoop("fromBar")
+}
+// El formato de salida solo admite símbolos validados y posiciones de pulso.
+function accompanimentText(){
+ const first=+get('fromBar').value-1
+ const last=+get('toBar').value
+ const selected=Array.from(get('grid').children).slice(first,last)
+ const chart=selected.map(cell=>cell.lastChild.textContent).join('|')
+ validateChart(chart,song.meter)
+ const rows=chart.split('|').map(bar=>{
+ const chords=bar.trim().split(/\s+/)
+ return Array.from({length:song.meter},(_,pulse)=>{
+ const part=Math.floor(pulse*chords.length/song.meter)
+ return pulse===Math.ceil(part*song.meter/chords.length)?chords[part]:'%'
+ }).join(' ')
+ })
+ return [song.meter+'/4 · '+Number(song.speed)+' BPM',...rows.map(row=>'| '+row+' |')].join('\n')
+}
+async function copyBacking(){
+ const status=get('copyStatus')
+ const fallback=get('manualCopy')
+ fallback.hidden=true
+ let text
+ try{text=accompanimentText()}catch(error){status.textContent=error.message;return}
+ try{
+ if(typeof Pulse.copyBacking==='function')Pulse.copyBacking(text)
+ else await navigator.clipboard.writeText(text)
+ status.textContent='Acompañamiento copiado.'
+ }catch(error){
+ status.textContent='Selecciona el texto y pulsa Copiar.'
+ fallback.value=text
+ fallback.hidden=false
+ fallback.focus()
+ fallback.select()
+ }
 }
 function changeTempo(){
  try{validateChart(song.chart,+get('meter').value)}catch(error){
