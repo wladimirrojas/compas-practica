@@ -1,6 +1,6 @@
-Compás 1.2 · Datos acústicos
+Compás 1.3 · Datos acústicos
 Los perfiles de modes.js contienen parámetros estimados de frecuencia, intensidad
-y amortiguamiento. Los sonidos se calculan localmente. No incluyen audio grabado.
+y amortiguamiento. Los sonidos se calculan localmente. La opción C incluye notas y golpes aislados, convertidos a mono PCM 24 kHz, recortados y nivelados.
 
 Piano de cola Kawai, Versilian Community Sample Library (Versilian Studios)
 https://github.com/sgossner/VCSL

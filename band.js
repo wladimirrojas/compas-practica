@@ -25,14 +25,14 @@ function applyStyle(name){
 }
 for(const id of ['engine','tuning','register','feel',...controls]){
  const control=get(id)
- const stored=localStorage.getItem(id)
+ const stored=localStorage.getItem(id==='engine'?'engine13':id)
  if(stored!==null)control.value=stored
  if(control.selectedIndex===-1)control.selectedIndex=0
  control.onchange=()=>{
  const playing=!!timer
  if(id==='tuning')control.value=Math.max(400,Math.min(480,+control.value||440))
  if(id==='feel'){stopBeat();applyStyle(control.value)}
- for(const key of [id,...controls])localStorage.setItem(key,get(key).value)
+ for(const key of [id,...controls])localStorage.setItem(key==='engine'?'engine13':key,get(key).value)
  if(playing)startBand()
  }
 }
@@ -97,10 +97,37 @@ function acousticModel(kind,hz,strong){
  const closest=bank.reduce((best,item)=>cost(item)<cost(best)?item:best)
  return closest[2].map(([ratio,amp,loss],i)=>[i===0?hz:hz*ratio,amp,loss])
 }
+const takes=new Map()
+function recordedVoice(kind,hz,strong,length){
+ const pitched=kind==='Piano'||kind==='Contrabajo'
+ if(!pitched&&!['hat','snare','ride','kick'].includes(kind))return null
+ const target=hz*440/+get('tuning').value
+ const candidates=[]
+ recordings.forEach(([name,root,velocity],id)=>{
+ if(name!==kind)return
+ const distance=pitched?Math.abs(12*Math.log2(target/root)):0
+ const score=distance+(pitched&&velocity!==(strong?3:1)?2.4:0)
+ candidates.push({id,root,score})
+ })
+ candidates.sort((a,b)=>a.score-b.score)
+ const take=takes.get(kind)||0
+ takes.set(kind,take+1)
+ const item=candidates[pitched?0:take%candidates.length]
+ const speed=pitched?hz/item.root:1+((take*7)%11-5)*.0017
+ const duration=pitched?length+(kind==='Piano'?.14:.049):{ride:1.55,kick:.35,snare:.34,hat:.13}[kind]
+ const scale={Piano:1.44,Contrabajo:1.16,ride:.67,kick:1.35,snare:.76,hat:.94}[kind]
+ return [item.id,speed,duration,scale]
+}
 function voice(time,hz,length,volume,kind,strong=false){
  if(volume<=0)return
- const modes=get('engine').value==='B'?acousticModel(kind,hz,strong):null
- events.push([time,hz,length,volume*(modes?1.085:1),kind,modes])
+ const engine=get('engine').value
+ const sample=engine==='C'?recordedVoice(kind,hz,strong,length):null
+ const modes=engine!=='A'&&!sample?acousticModel(kind,hz,strong):null
+ if(sample){
+ length=sample[2]
+ volume*=1.22*sample[3]
+ }
+ events.push([time,hz,length,volume*(modes?1.085:1),kind,modes,sample])
 }
 function connectKeys(keys){
  const ordered=[...keys].sort((a,b)=>a-b)
@@ -145,7 +172,7 @@ function accompaniment(index,time,period){
  if(!swing&&style!=='Balada')drum('hat',5800,.055,.06,off)
  const pattern=get('phrasing').value
  function keys(delay,duration,accent){
- const natural=get('engine').value==='B'
+ const natural=get('engine').value!=='A'
  const notes=natural?connectKeys(chord.keys):chord.keys
  let finger=0
  for(const key of notes){

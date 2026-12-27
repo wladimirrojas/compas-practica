@@ -1,3 +1,25 @@
+const decoded=new Map()
+function recordedSound(samples,rate,recording,level,kind){
+ const [id,speed]=recording
+ if(!decoded.has(id)){
+  const raw=atob(recordings[id][3])
+  const data=new Float32Array(raw.length/2)
+  for(let i=0;i<data.length;i++){
+   const code=raw.charCodeAt(i*2)+256*raw.charCodeAt(i*2+1)
+   data[i]=(code>=32768?code-65536:code)/32768
+  }
+  decoded.set(id,data)
+ }
+ const data=decoded.get(id)
+ const step=speed*24000/rate
+ const end=Math.min(samples.length,Math.floor((data.length-1)/step))
+ const fade=Math.min(end*.32,rate*(kind==='Piano'?.135:kind==='ride'?.32:.055))
+ for(let i=0;i<end;i++){
+  const pos=i*step, j=Math.floor(pos)
+  const value=data[j]+(data[j+1]-data[j])*(pos-j)
+  samples[i]=level*value*Math.min(1,(end-i)/fade)*Math.min(1,i/(rate*.0008))
+ }
+}
 function modalSound(samples,rate,modes,kind,level){
  const size=samples.length
  const drums=['snare','hat','ride','kick'].includes(kind)
@@ -28,11 +50,12 @@ function modalSound(samples,rate,modes,kind,level){
  }
 }
 let context, output, scheduler, origin, interval, failed
-function renderSound([offset,hz,length,level,kind,modes]){
+function renderSound([offset,hz,length,level,kind,modes,recording]){
  const rate=24000
  const size=Math.ceil(rate*length)
  const buffer=context.createBuffer(1,size,rate)
  const samples=buffer.getChannelData(0)
+ if(recording){recordedSound(samples,rate,recording,level,kind);return buffer}
  if(modes){modalSound(samples,rate,modes,kind,level);return buffer}
  let previous=0
  const sin=x=>Math.sin(2*Math.PI*x)
