@@ -13,7 +13,7 @@ function recordedSound(samples,rate,recording,level,kind){
  const data=decoded.get(id)
  const step=speed*24000/rate
  const end=Math.min(samples.length,Math.floor((data.length-1)/step))
- const fade=Math.min(end*.32,rate*(kind==='Piano'?.135:kind==='ride'?.32:.055))
+ const fade=Math.min(end*.66,rate*(kind==='Piano'?.31:kind==='ride'?.32:.055))
  for(let i=0;i<end;i++){
   const pos=i*step, j=Math.floor(pos)
   const value=data[j]+(data[j+1]-data[j])*(pos-j)

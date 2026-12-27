@@ -1,4 +1,4 @@
-Compás 1.3 · Datos acústicos
+Compás 1.3.1 · Datos acústicos
 Los perfiles de modes.js contienen parámetros estimados de frecuencia, intensidad
 y amortiguamiento. Los sonidos se calculan localmente. La opción C incluye notas y golpes aislados, convertidos a mono PCM 24 kHz, recortados y nivelados.
 

@@ -106,7 +106,9 @@ function recordedVoice(kind,hz,strong,length){
  recordings.forEach(([name,root,velocity],id)=>{
  if(name!==kind)return
  const distance=pitched?Math.abs(12*Math.log2(target/root)):0
- const score=distance+(pitched&&velocity!==(strong?3:1)?2.4:0)
+ // Prioriza la nota cercana y reserva el ataque fuerte para acentos.
+ const layer=kind==='Piano'?(strong?3:2):(strong?3:1)
+ const score=distance+(pitched&&velocity!==layer?(kind==='Piano'?1.45:2.4):0)
  candidates.push({id,root,score})
  })
  candidates.sort((a,b)=>a.score-b.score)
@@ -114,7 +116,7 @@ function recordedVoice(kind,hz,strong,length){
  takes.set(kind,take+1)
  const item=candidates[pitched?0:take%candidates.length]
  const speed=pitched?hz/item.root:1+((take*7)%11-5)*.0017
- const duration=pitched?length+(kind==='Piano'?.14:.049):{ride:1.55,kick:.35,snare:.34,hat:.13}[kind]
+ const duration=pitched?length+(kind==='Piano'?.32:.049):{ride:1.55,kick:.35,snare:.34,hat:.13}[kind]
  const scale={Piano:1.44,Contrabajo:1.16,ride:.67,kick:1.35,snare:.76,hat:.94}[kind]
  return [item.id,speed,duration,scale]
 }
@@ -172,11 +174,15 @@ function accompaniment(index,time,period){
  if(!swing&&style!=='Balada')drum('hat',5800,.055,.06,off)
  const pattern=get('phrasing').value
  function keys(delay,duration,accent){
+ const studio=get('engine').value==='C'&&get('keyboard').value==='Piano'
  const natural=get('engine').value!=='A'
  const notes=natural?connectKeys(chord.keys):chord.keys
  let finger=0
  for(const key of notes){
- voice(delay+(natural?finger++*.004:0),frequency(key + +get('register').value),duration,.067*level('keys')*accent,get('keyboard').value,accent>.9&&step===0&&barIndex%3!==1)
+ const attack=accent>.9&&step===0&&barIndex%3!==1
+ const held=studio?Math.min(period*remaining-delay,Math.max(duration,Math.min(.54,period*1.16))):duration
+ const stagger=natural?finger++*.004:0
+ voice(delay+stagger,frequency(key + +get('register').value),held,.067*level('keys')*accent,get('keyboard').value,attack)
  }
  }
  if(onset||pattern==='Por pulsos')keys(0,period*(pattern==='Sostenido'?remaining:.88),1)
