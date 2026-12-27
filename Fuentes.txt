@@ -1,0 +1,17 @@
+Compás 1.2 · Datos acústicos
+Los perfiles de modes.js contienen parámetros estimados de frecuencia, intensidad
+y amortiguamiento. Los sonidos se calculan localmente. No incluyen audio grabado.
+
+Piano de cola Kawai, Versilian Community Sample Library (Versilian Studios)
+https://github.com/sgossner/VCSL
+Contrabajo pizzicato, VSCO 2 Community Edition (Versilian Studios)
+https://github.com/sgossner/VSCO-2-CE
+Batería, Virtuosity Drums
+https://github.com/sfzinstruments/virtuosity_drums
+Referencias bajo CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Modelo: osciladores amortiguados con frecuencia, intensidad y pérdida por segundo
+estimadas por análisis espectral. Dos niveles de ataque en piano, selección por
+registro y dinámica en contrabajo. La caja y los platos añaden ruido filtrado.
+El ataque y la liberación se suavizan para evitar clics. No se modelan por completo
+la caja de resonancia, las cuerdas simpáticas ni el pedal.

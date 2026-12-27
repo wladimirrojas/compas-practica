@@ -1,9 +1,39 @@
+function modalSound(samples,rate,modes,kind,level){
+ const size=samples.length
+ const drums=['snare','hat','ride','kick'].includes(kind)
+ const attack=kind==='Contrabajo'?.005:drums?.0007:.0025
+ const release=Math.min(.085,size/rate*.22)
+ for(const [hz,weight,loss] of modes){
+  if(hz>=rate*.47||weight<.003)continue
+  const omega=2*Math.PI*hz/rate
+  const pole=Math.exp(-loss/rate)
+  const c=2*Math.cos(omega)*pole, r=pole*pole
+  let a=0,b=-Math.sin(omega)/pole
+  for(let i=0;i<size;i++){
+   samples[i]+=weight*a
+   const next=c*a-r*b
+   b=a
+   a=next
+  }
+ }
+ let last=0
+ const noiseGain={ride:.57,hat:.9,snare:.8,kick:.09,Piano:.085,Contrabajo:.15}[kind]
+ const balance={Piano:.78,Contrabajo:.64,ride:.53,hat:.76,kick:1.12,snare:.66}[kind]
+ for(let i=0;i<size;i++){
+  const t=i/rate
+  const noise=Math.random()*2-1
+  const residual=(kind==='kick'?noise:noise-last)*noiseGain*Math.exp(-(drums?16:105)*t)
+  last=noise
+  samples[i]=level*balance*(samples[i]+residual)*Math.min(1,t/attack)*Math.min(1,(size-i)/(rate*release))
+ }
+}
 let context, output, scheduler, origin, interval, failed
-function renderSound([offset,hz,length,level,kind]){
+function renderSound([offset,hz,length,level,kind,modes]){
  const rate=24000
  const size=Math.ceil(rate*length)
  const buffer=context.createBuffer(1,size,rate)
  const samples=buffer.getChannelData(0)
+ if(modes){modalSound(samples,rate,modes,kind,level);return buffer}
  let previous=0
  const sin=x=>Math.sin(2*Math.PI*x)
  for(let i=0;i<size;i++){
@@ -57,7 +87,7 @@ const Pulse={
     const at=origin+next*interval
     for(const event of score[next%score.length]){
      const key=event.join(':')
-     if(!cache.has(key)){
+     if(!cache.has(key)||event[5]&&["snare","ride","hat"].includes(event[4])){
       if(cache.size>=120)cache.delete(cache.keys().next().value)
       cache.set(key,renderSound(event))
      }

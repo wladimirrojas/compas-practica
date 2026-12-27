@@ -23,7 +23,7 @@ function applyStyle(name){
  controls.forEach((id,i)=>get(id).value=settings[i])
  changeTempo()
 }
-for(const id of ['tuning','register','feel',...controls]){
+for(const id of ['engine','tuning','register','feel',...controls]){
  const control=get(id)
  const stored=localStorage.getItem(id)
  if(stored!==null)control.value=stored
@@ -87,9 +87,37 @@ function validateChart(chart,meter){
  }catch(error){throw Error('Compás '+(i+1)+' · '+error.message)}
  })
 }
-function voice(time,hz,length,volume,kind){
- if(volume>0)events.push([time,hz,length,volume,kind])
+// Cada modo contiene frecuencia en Hz, amplitud relativa y atenuación en s⁻¹.
+function acousticModel(kind,hz,strong){
+ const bank=profiles[kind]
+ if(!bank)return null
+ if(kind!=='Piano'&&kind!=='Contrabajo')return bank[0]
+ const reference=hz*440/+get('tuning').value
+ const cost=entry=>Math.abs(12*Math.log2(reference/entry[0]))+(entry[1]===+strong?0:3)
+ const closest=bank.reduce((best,item)=>cost(item)<cost(best)?item:best)
+ return closest[2].map(([ratio,amp,loss],i)=>[i===0?hz:hz*ratio,amp,loss])
 }
+function voice(time,hz,length,volume,kind,strong=false){
+ if(volume<=0)return
+ const modes=get('engine').value==='B'?acousticModel(kind,hz,strong):null
+ events.push([time,hz,length,volume*(modes?1.085:1),kind,modes])
+}
+function connectKeys(keys){
+ const ordered=[...keys].sort((a,b)=>a-b)
+ let best=ordered,minimum=Infinity
+ for(let i=0;i<ordered.length;i++){
+ const candidate=ordered.slice(i).concat(ordered.slice(0,i).map(x=>x+12))
+ for(const delta of [-12,0]){
+ const notes=candidate.map(x=>x+delta)
+ if(notes[0]<48||notes.at(-1)>77)continue
+ const distance=notes.reduce((sum,n,j)=>sum+Math.abs(n-previousKeys[Math.min(j,previousKeys.length-1)]),0)
+ if(distance<minimum){minimum=distance;best=notes}
+ }
+ }
+ previousKeys=best
+ return best
+}
+let previousKeys
 function accompaniment(index,time,period){
  const meter=song.meter
  const barIndex=Math.floor(index/meter)
@@ -117,23 +145,26 @@ function accompaniment(index,time,period){
  if(!swing&&style!=='Balada')drum('hat',5800,.055,.06,off)
  const pattern=get('phrasing').value
  function keys(delay,duration,accent){
- for(const key of chord.keys){
- voice(delay,frequency(key + +get('register').value),duration,.067*level('keys')*accent,get('keyboard').value)
+ const natural=get('engine').value==='B'
+ const notes=natural?connectKeys(chord.keys):chord.keys
+ let finger=0
+ for(const key of notes){
+ voice(delay+(natural?finger++*.004:0),frequency(key + +get('register').value),duration,.067*level('keys')*accent,get('keyboard').value,accent>.9&&step===0&&barIndex%3!==1)
  }
  }
  if(onset||pattern==='Por pulsos')keys(0,period*(pattern==='Sostenido'?remaining:.88),1)
- if(pattern==='Sincopado'&&!onset&&(bossa?step%2===0:step%2===1))keys(off,period*.44,.76)
+ if(pattern==='Sincopado'&&(get('engine').value==='A'||barIndex%3!==1)&&!onset&&(bossa?step%2===0:step%2===1))keys(off,period*.44,.76)
  const line=get('line').value
  let midi=chord.low
  if(line==='Caminante'&&!onset){
  if(remaining===1){
  const next=bar[part+1]||bars[(barIndex+1)%bars.length][0]
- midi=next.low-1
+ midi=get('engine').value==='A'?next.low-1:next.low+(chord.low>next.low?1:-1)
  }else midi=chord.keys[step%chord.keys.length]-24
  }else if(line==='Raíz y quinta'&&!onset&&step===2)midi+=7
  if(line==='Caminante'||onset||step===2){
  const length=line==='Caminante'?1:Math.min(2,remaining)
- voice(0,frequency(midi),period*length*.94,.24*level('bass'),get('instrument').value)
+ voice(0,frequency(midi),period*length*.94,.24*level('bass'),get('instrument').value,onset&&barIndex%2===0)
  }
 }
 function startBand(){
@@ -143,6 +174,7 @@ function startBand(){
  bars=validateChart(selection.map(cell=>cell.lastChild.textContent).join('|'),song.meter)
  }catch(error){alert(error.message);return}
  const period=60/song.speed
+ previousKeys=[53,57,60,64,67,70]
  const sequence=bars.flatMap((bar,i)=>Array.from({length:song.meter},(_,step)=>{
  events=[]
  accompaniment(i*song.meter+step,0,period)

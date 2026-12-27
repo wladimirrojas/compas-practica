@@ -30,6 +30,9 @@ body{max-width:850px;margin:auto}details{border-top:1px solid #36515a;padding:15
 <div class="row"><button onclick="home()">‹ Repertorio</button><button onclick="edit(current)">Editar</button><button onclick="nextSong()">Siguiente ›</button></div>
 <h1 id="nameField"></h1><small id="credits"></small>
 <div style="position:sticky;top:0;background:#111e24;padding:8px 0;z-index:1"><button class="main" id="play" onclick="toggle()">▶ Tocar</button> <span id="count"></span></div>
+<div style="display:flex;align-items:center;gap:6px;margin-top:10px">
+<label style="flex:1">Comparar sonido<select id="engine"><option value="A">A · Clásico</option><option value="B" selected>B · Modelo acústico</option></select></label>
+</div><small id="modelInfo">Piano, contrabajo y batería · Cada cambio vuelve al inicio del tramo.</small>
 <div id="grid"></div>
 <div class="row"><label>Desde<select id="fromBar" onchange="setLoop('fromBar')"></select></label><label>Hasta<select id="toBar" onchange="setLoop('toBar')"></select></label>
 <button onclick="resetLoop()">Tema completo</button></div>
@@ -214,4 +217,4 @@ function goBack(){
  home()
  return true
 }
-</script><script src="audio.js"></script><script src="band.js"></script><script>home()</script></html>
+</script><script src="modes.js"></script><script src="audio.js"></script><script src="band.js"></script><script>home()</script></html>
