@@ -18,21 +18,22 @@ function applyStyle(name){
  alert(error.message)
  return
  }
+ if(song.style)song.style=name
  get('tempo').value=speed
  get('meter').value=meter
  controls.forEach((id,i)=>get(id).value=settings[i])
  changeTempo()
 }
-for(const id of ['engine','tuning','register','feel',...controls]){
+for(const id of ['tuning','register','feel',...controls]){
  const control=get(id)
- const stored=id==='engine'?'C':localStorage.getItem(id)
+ const stored=localStorage.getItem(id)
  if(stored!==null)control.value=stored
  if(control.selectedIndex===-1)control.selectedIndex=0
  control.onchange=()=>{
  const playing=!!timer
  if(id==='tuning')control.value=Math.max(400,Math.min(480,+control.value||440))
  if(id==='feel'){stopBeat();applyStyle(control.value)}
- for(const key of [id,...controls])if(key!=='engine')localStorage.setItem(key,get(key).value)
+ for(const key of [id,...controls])localStorage.setItem(key,get(key).value)
  if(playing)startBand()
  }
 }
@@ -122,9 +123,8 @@ function recordedVoice(kind,hz,strong,length){
 }
 function voice(time,hz,length,volume,kind,strong=false){
  if(volume<=0)return
- const engine=get('engine').value
- const sample=engine==='C'?recordedVoice(kind,hz,strong,length):null
- const modes=engine!=='A'&&!sample?acousticModel(kind,hz,strong):null
+ const sample=recordedVoice(kind,hz,strong,length)
+ const modes=!sample?acousticModel(kind,hz,strong):null
  if(sample){
  length=sample[2]
  volume*=1.22*sample[3]
@@ -174,9 +174,8 @@ function accompaniment(index,time,period){
  if(!swing&&style!=='Balada')drum('hat',5800,.055,.06,off)
  const pattern=get('phrasing').value
  function keys(delay,duration,accent){
- const studio=get('engine').value==='C'&&get('keyboard').value==='Piano'
- const natural=get('engine').value!=='A'
- const notes=natural?connectKeys(chord.keys):chord.keys
+ const studio=get('keyboard').value==='Piano'
+ const notes=connectKeys(chord.keys)
  let finger=0
  for(const key of notes){
  // Conserva el mismo timbre durante el compás y marca el uno solo con la ganancia.
@@ -184,18 +183,18 @@ function accompaniment(index,time,period){
  const attack=!studio&&accent>.9&&downbeat&&barIndex%3!==1
  const intensity=studio&&accent===1?(downbeat?.89:.84):accent
  const held=studio?Math.min(period*remaining-delay,Math.max(duration,Math.min(.54,period*1.16))):duration
- const stagger=natural?finger++*.004:0
+ const stagger=finger++*.004
  voice(delay+stagger,frequency(key + +get('register').value),held,.067*level('keys')*intensity,get('keyboard').value,attack)
  }
  }
  if(onset||pattern==='Por pulsos')keys(0,period*(pattern==='Sostenido'?remaining:.88),1)
- if(pattern==='Sincopado'&&(get('engine').value==='A'||barIndex%3!==1)&&!onset&&(bossa?step%2===0:step%2===1))keys(off,period*.44,.76)
+ if(pattern==='Sincopado'&&barIndex%3!==1&&!onset&&(bossa?step%2===0:step%2===1))keys(off,period*.44,.76)
  const line=get('line').value
  let midi=chord.low
  if(line==='Caminante'&&!onset){
  if(remaining===1){
  const next=bar[part+1]||bars[(barIndex+1)%bars.length][0]
- midi=get('engine').value==='A'?next.low-1:next.low+(chord.low>next.low?1:-1)
+ midi=next.low+(chord.low>next.low?1:-1)
  }else midi=chord.keys[step%chord.keys.length]-24
  }else if(line==='Raíz y quinta'&&!onset&&step===2)midi+=7
  if(line==='Caminante'||onset||step===2){

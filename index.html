@@ -16,7 +16,7 @@ body{max-width:850px;margin:auto}details{border-top:1px solid #36515a;padding:15
 #mutes{margin-bottom:8px}details{margin-top:10px}
 </style>
 <header><strong>COMPÁS</strong><button class="main" onclick="edit(-1)">＋ Tema</button></header>
-<section id="library"><a style="color:#79decb" href="Compas.apk" download>Descargar para Android · APK</a><h1>Repertorio</h1><input id="search" placeholder="Buscar tema o autor" oninput="render()">
+<section id="library"><a style="color:#79decb" href="Compas.apk" download>Descargar para Android · APK</a><h1>Repertorio</h1><button id="jazzBank" onclick="get('search').value='';get('filter').value=get('filter').value==='Jazz'?'':'Jazz';render()">Jazz · 60 ejercicios</button><input id="search" placeholder="Buscar tema o autor" oninput="render()">
 <select id="filter" onchange="render()"></select><div id="items"></div></section>
 <form id="editor" hidden>
 <label>Título<input id="titleField" required pattern=".*\S.*"></label>
@@ -30,9 +30,6 @@ body{max-width:850px;margin:auto}details{border-top:1px solid #36515a;padding:15
 <div class="row"><button onclick="home()">‹ Repertorio</button><button onclick="edit(current)">Editar</button><button onclick="nextSong()">Siguiente ›</button></div>
 <h1 id="nameField"></h1><small id="credits"></small>
 <div style="position:sticky;top:0;background:#111e24;padding:8px 0;z-index:1"><button class="main" id="play" onclick="toggle()">▶ Tocar</button> <span id="count"></span></div>
-<div style="display:flex;align-items:center;gap:6px;margin-top:10px">
-<label style="flex:1">Comparar sonido<select id="engine"><option value="A">A · Clásico</option><option value="B">B · Modelo acústico</option><option value="C" selected>C · Estudio acústico</option></select></label>
-</div><small id="modelInfo">C usa notas y golpes grabados de piano, contrabajo y batería con baquetas. Al cambiar, el tramo vuelve a empezar.</small>
 <div id="grid"></div>
 <div class="row"><label>Desde<select id="fromBar" onchange="setLoop('fromBar')"></select></label><label>Hasta<select id="toBar" onchange="setLoop('toBar')"></select></label>
 <button onclick="resetLoop()">Tema completo</button></div>
@@ -78,6 +75,28 @@ const exercises=[
 for(const [title,chart,speed,meter] of exercises){
  if(!songs.some(s=>s.origin===title))songs.push({title,chart,speed,meter,origin:title,author:'Ejercicio original',lists:'Práctica',delta:0})
 }
+// Ejercicios propios. Cada familia se practica en las doce tonalidades.
+const jazzStudies=[
+ ['Swing menor','Swing lento',84,'Dm7b5 | G7b9 | Cm9 | Cm6 | Fm7 | Bb7 | Ebmaj7 | Abmaj7 | Dm7b5 G7 | Cm7 | Fm7 G7 | Cm6'],
+ ['Blues con puentes','Swing',110,'C7 | F9 | C7 | Gm7 C7 | F7 | F#dim7 | C6 | Em7b5 A7 | Dm9 | G13 | C6 A7 | Dm7 G7'],
+ ['Bossa de madrugada','Bossa nova',122,'Cmaj9 | C6 | Bm7b5 | E7b9 | Am9 | D9 | Dm9 | G13 | Em7 | A7 | Abmaj7 | Db9 | Cmaj7 | Am7 | Dm7 G7 | C6'],
+ ['Vals de bolsillo','Vals de jazz',132,'Cmaj7 | Em7 | Fmaj9 | G7 | Am7 | E7 | Dm9 | G7 | Em7 | A7b9 | Dm7 G7 | C6'],
+ ['Balada con pedal','Balada',68,'Cmaj7 | Fmaj7/C | Dm7/C | C6 | Am9 | Gm7 C7 | Fmaj9 | Fm6 | Em7 | Eb7 | Dm9 | G7sus4 G7 | Cmaj9 | F6 | Dm7 G7 | C6']
+]
+const roots='C Db D Eb E F Gb G Ab A Bb B'.split(' ')
+for(const [family,style,speed,example] of jazzStudies){
+ roots.forEach((key,offset)=>{
+ const origin='study/'+family+'/'+key
+ if(songs.some(s=>s.origin===origin))return
+ const chart=example.replace(/(^|[\s/])([A-G])([b#]?)/g,(_,before,note,acc)=>{
+ const shift=acc==='b'?-1:acc==='#'?1:0
+ return before+roots[(roots.indexOf(note)+shift+offset+12)%12]
+ })
+ const title=family+' · '+key+(family==='Swing menor'?'m':'')
+ songs.push({origin,title,style,chart,speed,meter:style==='Vals de jazz'?3:4,
+ author:'Ejercicio original',lists:'Jazz, '+family,delta:0})
+ })
+}
 let current=-1,song,timer,beat=0,visible=[]
 function save(){localStorage.setItem('book',JSON.stringify(songs))}
 function groups(s){return s.lists.split(',').map(x=>x.trim()).filter(Boolean)}
@@ -99,6 +118,7 @@ function render(){
  visible=[]
  get('items').replaceChildren()
  const list=get('filter').value
+ get('jazzBank').textContent=list==='Jazz'?'Ver todo el repertorio':'Jazz · 60 ejercicios'
  songs.forEach((s,i)=>{
  if(list&&!groups(s).includes(list))return
  if(!(s.title+' '+s.author).toLowerCase().includes(get('search').value.toLowerCase()))return
@@ -107,7 +127,7 @@ function render(){
  button.className='item'
  button.textContent=s.title
  const info=document.createElement('small')
- info.textContent=[s.author,s.speed+' BPM',s.lists].filter(Boolean).join(' · ')
+ info.textContent=[s.author,s.speed+' BPM',s.style||s.lists].filter(Boolean).join(' · ')
  button.append(info)
  button.onclick=()=>openSong(i)
  get('items').append(button)
@@ -123,7 +143,7 @@ function edit(i){
 }
 get('editor').onsubmit=e=>{
  e.preventDefault()
- const data={origin:songs[current]?.origin,delta:songs[current]?.delta||0,meter:songs[current]?.meter||4}
+ const data={style:songs[current]?.style,origin:songs[current]?.origin,delta:songs[current]?.delta||0,meter:songs[current]?.meter||4}
  for(const key in fields)data[key]=get(fields[key]).value.trim()
  try{validateChart(data.chart,data.meter)}catch(error){alert(error.message);return}
  if(current<0)current=songs.length
@@ -140,6 +160,16 @@ function openSong(i){
  song=songs[i]
  get('nameField').textContent=song.title
  get('credits').textContent=[song.author,song.lists].filter(Boolean).join(' · ')
+ if(song.style){
+ get('feel').value=song.style
+ const settings=styles[song.style].slice(2)
+ controls.forEach((key,j)=>get(key).value=settings[j])
+ }else{
+ for(const key of ['feel',...controls]){
+ const control=get(key)
+ control.value=localStorage.getItem(key)??(control.options?control.options[0].value:control.defaultValue)
+ }
+ }
  get('tempo').value=song.speed
  song.meter ||= 4
  get('meter').value=song.meter
