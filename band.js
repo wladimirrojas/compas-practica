@@ -179,10 +179,13 @@ function accompaniment(index,time,period){
  const notes=natural?connectKeys(chord.keys):chord.keys
  let finger=0
  for(const key of notes){
- const attack=accent>.9&&step===0&&barIndex%3!==1
+ // Conserva el mismo timbre durante el compás y marca el uno solo con la ganancia.
+ const downbeat=step===0&&delay===0
+ const attack=!studio&&accent>.9&&downbeat&&barIndex%3!==1
+ const intensity=studio&&accent===1?(downbeat?.89:.84):accent
  const held=studio?Math.min(period*remaining-delay,Math.max(duration,Math.min(.54,period*1.16))):duration
  const stagger=natural?finger++*.004:0
- voice(delay+stagger,frequency(key + +get('register').value),held,.067*level('keys')*accent,get('keyboard').value,attack)
+ voice(delay+stagger,frequency(key + +get('register').value),held,.067*level('keys')*intensity,get('keyboard').value,attack)
  }
  }
  if(onset||pattern==='Por pulsos')keys(0,period*(pattern==='Sostenido'?remaining:.88),1)
